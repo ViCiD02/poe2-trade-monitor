@@ -1,0 +1,213 @@
+import { DEFAULT_LEAGUE } from '../utils/constants';
+import * as pako from 'pako';
+
+export interface TradeSearchResult {
+  id: string;
+  listing: {
+    method: string;
+    indexed: string;
+    stash: {
+      name: string;
+      x: number;
+      y: number;
+      boosted: boolean;
+    };
+    account: {
+      name: string;
+      realm: string;
+      language: string;
+    };
+    price: {
+      type: string;
+      amount: number;
+      currency: string;
+    };
+  };
+  item: {
+    id: string;
+    name: string;
+    type: string;
+    icon: string;
+    league: string;
+    rarity: string;
+    ilvl: number;
+    properties: any[];
+    implicitModifiers: any[];
+    explicitModifiers: any[];
+    frameType: number;
+    stackSize: number;
+    socketedItems: any[];
+  };
+}
+
+export interface TradeSearchResponse {
+  id: string;
+  result: string[];
+  total: number;
+  inexact: boolean;
+  next_change_id?: string;
+}
+
+function base64UrlToBase64(base64Url: string): string {
+  let base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
+  while (base64.length % 4) {
+    base64 += '=';
+  }
+  return base64;
+}
+
+function decodeTradeQuery(encodedQuery: string): any {
+  try {
+    const base64 = base64UrlToBase64(encodedQuery);
+    const binaryString = atob(base64);
+    const bytes = new Uint8Array(binaryString.length);
+    for (let i = 0; i < binaryString.length; i++) {
+      bytes[i] = binaryString.charCodeAt(i);
+    }
+    const decompressed = pako.ungzip(bytes);
+    const textDecoder = new TextDecoder();
+    const jsonStr = textDecoder.decode(decompressed);
+    const innerQuery = JSON.parse(jsonStr);
+    
+    return { query: innerQuery, sort: { indexed: 'desc' } };
+  } catch (error) {
+    console.error('Failed to decode trade query:', error);
+    return null;
+  }
+}
+
+export function parseTradeUrl(url: string): { league: string; query: any } | null {
+  try {
+    console.log('Parsing trade URL:', url.substring(0, 100) + '...');
+    const match = url.match(/\/trade2\/search\/[^/]+\/([^/]+)\/(.+)$/);
+    if (!match) {
+      console.log('URL regex did not match');
+      return null;
+    }
+
+    const league = decodeURIComponent(match[1]);
+    const encodedQuery = match[2];
+    console.log('League:', league);
+    console.log('Encoded query length:', encodedQuery.length);
+    
+    const query = decodeTradeQuery(encodedQuery);
+    console.log('Decoded query:', JSON.stringify(query));
+
+    if (!query) {
+      console.log('Query decode failed');
+      return null;
+    }
+
+    return { league, query };
+  } catch (error) {
+    console.error('Failed to parse trade URL:', error);
+    return null;
+  }
+}
+
+export class POE2TradeApi {
+  private poesessid: string;
+  private league: string;
+  private searchQuery: any;
+
+  constructor(poesessid: string, league: string = DEFAULT_LEAGUE, searchQuery?: any) {
+    this.poesessid = poesessid;
+    this.league = league;
+    this.searchQuery = searchQuery;
+  }
+
+  private getHeaders(): HeadersInit {
+    return {
+      'Content-Type': 'application/json',
+      'Cookie': `POESESSID=${this.poesessid}`,
+      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+      'Origin': 'https://www.pathofexile.com',
+      'Referer': 'https://www.pathofexile.com/trade2/',
+    };
+  }
+
+  private async delay(ms: number): Promise<void> {
+    return new Promise(resolve => setTimeout(resolve, ms));
+  }
+
+  async search(query?: any): Promise<TradeSearchResponse> {
+    const searchQuery = query || this.searchQuery;
+    if (!searchQuery) {
+      throw new Error('No search query configured');
+    }
+
+    const leagueParam = encodeURIComponent(this.league);
+    const url = `https://www.pathofexile.com/api/trade2/search/${leagueParam}`;
+    
+    console.log('Searching with user query...');
+
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: this.getHeaders(),
+      body: JSON.stringify(searchQuery),
+    });
+
+    const responseText = await response.text();
+    console.log('Response status:', response.status);
+
+    if (!response.ok) {
+      throw new Error(`Trade search failed: ${response.status} - ${responseText.substring(0, 200)}`);
+    }
+
+    return JSON.parse(responseText);
+  }
+
+  async fetchListings(ids: string[]): Promise<TradeSearchResult[]> {
+    if (ids.length === 0) return [];
+    
+    const batchedResults: TradeSearchResult[] = [];
+    const batchSize = 5;
+
+    for (let i = 0; i < ids.length; i += batchSize) {
+      const batch = ids.slice(i, i + batchSize);
+      const url = `https://www.pathofexile.com/api/trade2/fetch/${batch.join(',')}`;
+      
+      await this.delay(1500);
+
+      const response = await fetch(url, {
+        method: 'GET',
+        headers: this.getHeaders(),
+      });
+
+      if (response.status === 429) {
+        console.log('Rate limited, waiting 10 seconds...');
+        await this.delay(10000);
+        i -= batchSize;
+        continue;
+      }
+
+      if (!response.ok) {
+        console.error(`Fetch batch failed: ${response.status}`);
+        continue;
+      }
+
+      const data = await response.json();
+      if (data.result) {
+        batchedResults.push(...data.result);
+      }
+    }
+
+    return batchedResults;
+  }
+
+  setSearchQuery(query: any): void {
+    this.searchQuery = query;
+  }
+
+  getLeague(): string {
+    return this.league;
+  }
+
+  setLeague(league: string): void {
+    this.league = league;
+  }
+}
+
+export const createTradeApi = (poesessid: string, league?: string, searchQuery?: any) => {
+  return new POE2TradeApi(poesessid, league, searchQuery);
+};
