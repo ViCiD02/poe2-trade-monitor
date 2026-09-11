@@ -16,6 +16,8 @@ export interface Listing {
   id: string;
   item_name: string;
   item_type?: string;
+  icon?: string;
+  stats?: string;
   price_amount: number;
   price_currency: string;
   first_seen: string;
@@ -55,6 +57,8 @@ export async function getDatabase(): Promise<SQLite.SQLiteDatabase> {
       id TEXT PRIMARY KEY,
       item_name TEXT NOT NULL,
       item_type TEXT,
+      icon TEXT,
+      stats TEXT,
       price_amount REAL NOT NULL,
       price_currency TEXT NOT NULL,
       first_seen DATETIME DEFAULT CURRENT_TIMESTAMP,
@@ -72,6 +76,20 @@ export async function getDatabase(): Promise<SQLite.SQLiteDatabase> {
   // Migrate: add status column to existing sales table if missing
   try {
     await db.execAsync(`ALTER TABLE sales ADD COLUMN status TEXT DEFAULT 'pending'`);
+  } catch (e) {
+    // Column already exists, ignore
+  }
+
+  // Migrate: add icon column to existing listings table if missing
+  try {
+    await db.execAsync(`ALTER TABLE listings ADD COLUMN icon TEXT`);
+  } catch (e) {
+    // Column already exists, ignore
+  }
+
+  // Migrate: add stats column to existing listings table if missing
+  try {
+    await db.execAsync(`ALTER TABLE listings ADD COLUMN stats TEXT`);
   } catch (e) {
     // Column already exists, ignore
   }
@@ -175,11 +193,13 @@ export async function getRecentSalesCount(hours: number = 24): Promise<number> {
 export async function saveListing(listing: Listing): Promise<void> {
   const database = await getDatabase();
   await database.runAsync(
-    `INSERT OR REPLACE INTO listings (id, item_name, item_type, price_amount, price_currency, first_seen, last_seen, league, seller_account)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT OR REPLACE INTO listings (id, item_name, item_type, icon, stats, price_amount, price_currency, first_seen, last_seen, league, seller_account)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     listing.id,
     listing.item_name,
     listing.item_type || null,
+    listing.icon || null,
+    listing.stats || null,
     listing.price_amount,
     listing.price_currency,
     listing.first_seen,

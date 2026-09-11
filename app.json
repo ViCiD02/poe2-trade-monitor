@@ -22,7 +22,7 @@
         "foregroundImage": "./assets/icon.png",
         "backgroundColor": "#1a1a2e"
       },
-      "permissions": [],
+      "permissions": ["android.permission.POST_NOTIFICATIONS"],
       "predictiveBackGestureEnabled": false
     },
     "web": {

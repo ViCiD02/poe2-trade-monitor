@@ -1,20 +1,25 @@
 import React from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import { View, Text, StyleSheet, Image, TouchableOpacity } from 'react-native';
 import { Theme, getCurrencyColor, formatRelativeTime } from '../theme';
 import { CurrencyIcon } from './CurrencyIcon';
 import { Listing } from '../database/salesDb';
 
 interface ListingItemProps {
   listing: Listing;
+  onPress?: () => void;
 }
 
-export function ListingItem({ listing }: ListingItemProps) {
+export function ListingItem({ listing, onPress }: ListingItemProps) {
   const currencyColor = getCurrencyColor(listing.price_currency);
 
-  return (
+  const content = (
     <View style={styles.container}>
       <View style={styles.iconWrap}>
-        <CurrencyIcon currency={listing.price_currency} size={32} />
+        {listing.icon ? (
+          <Image source={{ uri: listing.icon }} style={styles.itemIcon} />
+        ) : (
+          <CurrencyIcon currency={listing.price_currency} size={32} />
+        )}
       </View>
       <View style={styles.content}>
         <Text style={styles.itemName} numberOfLines={1}>{listing.item_name}</Text>
@@ -26,6 +31,16 @@ export function ListingItem({ listing }: ListingItemProps) {
       </View>
     </View>
   );
+
+  if (onPress) {
+    return (
+      <TouchableOpacity onPress={onPress} activeOpacity={0.7}>
+        {content}
+      </TouchableOpacity>
+    );
+  }
+
+  return content;
 }
 
 const styles = StyleSheet.create({
@@ -41,6 +56,11 @@ const styles = StyleSheet.create({
   },
   iconWrap: {
     marginRight: 10,
+  },
+  itemIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 4,
   },
   content: {
     flex: 1,

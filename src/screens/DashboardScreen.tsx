@@ -9,6 +9,8 @@ import {
   Alert,
   Animated,
   Linking,
+  TextInput,
+  Image,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useAppStore } from '../stores/appStore';
@@ -16,6 +18,7 @@ import { EarningsSummary } from '../components/EarningsSummary';
 import { SaleCard } from '../components/SaleCard';
 import { PendingCard } from '../components/PendingCard';
 import { ListingItem } from '../components/ListingItem';
+import { ItemDetailModal } from '../components/ItemDetailModal';
 import { runManualPoll, getBackgroundTaskStatus } from '../services/backgroundPolling';
 import { confirmSale, dismissSale } from '../database/salesDb';
 import { Theme } from '../theme';
@@ -50,6 +53,9 @@ export function DashboardScreen() {
   const [sortBy, setSortBy] = useState<SortType>('newest');
   const [showAllListings, setShowAllListings] = useState(false);
   const [donationPrompted, setDonationPrompted] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [lastSynced, setLastSynced] = useState<Date | null>(null);
+  const [selectedListing, setSelectedListing] = useState<Listing | null>(null);
   const fadeAnim = useState(new Animated.Value(0))[0];
 
   useEffect(() => {
@@ -85,6 +91,7 @@ export function DashboardScreen() {
     setPolling(true);
     try {
       const result = await runManualPoll();
+      setLastSynced(new Date());
       if (result.pending > 0) {
         Alert.alert(
           'Items Removed',
@@ -128,8 +135,18 @@ export function DashboardScreen() {
     await refreshData();
   };
 
+  const filteredListings = useMemo(() => {
+    if (!searchQuery.trim()) return activeListings;
+    const query = searchQuery.toLowerCase();
+    return activeListings.filter(
+      (l) =>
+        l.item_name.toLowerCase().includes(query) ||
+        (l.item_type && l.item_type.toLowerCase().includes(query))
+    );
+  }, [activeListings, searchQuery]);
+
   const sortedListings = useMemo(() => {
-    const sorted = [...activeListings];
+    const sorted = [...filteredListings];
     switch (sortBy) {
       case 'newest':
         return sorted.sort((a, b) => new Date(b.first_seen).getTime() - new Date(a.first_seen).getTime());
@@ -142,9 +159,27 @@ export function DashboardScreen() {
       default:
         return sorted;
     }
-  }, [activeListings, sortBy]);
+  }, [filteredListings, sortBy]);
+
+  const totalListingsValue = useMemo(() => {
+    return activeListings.reduce((sum, l) => {
+      if (l.price_currency === 'chaos') return sum + l.price_amount / 100;
+      return sum + l.price_amount;
+    }, 0);
+  }, [activeListings]);
 
   const displayListings = showAllListings ? sortedListings : sortedListings.slice(0, 10);
+
+  const formatLastSynced = () => {
+    if (!lastSynced) return null;
+    const now = new Date();
+    const diffMs = now.getTime() - lastSynced.getTime();
+    const diffMins = Math.floor(diffMs / 60000);
+    if (diffMins < 1) return 'Just now';
+    if (diffMins < 60) return `${diffMins}m ago`;
+    const diffHours = Math.floor(diffMins / 60);
+    return `${diffHours}h ${diffMins % 60}m ago`;
+  };
 
   return (
     <ScrollView
@@ -162,9 +197,7 @@ export function DashboardScreen() {
         <View style={styles.header}>
           <View style={styles.headerLeft}>
             <View style={styles.titleRow}>
-              <View style={styles.logoIcon}>
-                <Ionicons name="swap-horizontal" size={22} color={Theme.colors.primary} />
-              </View>
+              <Image source={require('../../assets/icon.png')} style={styles.logoIcon} />
               <Text style={styles.title}>Trade Monitor</Text>
             </View>
             <Text style={styles.league}>{league}</Text>
@@ -202,6 +235,9 @@ export function DashboardScreen() {
               {isPolling ? 'Checking...' : 'Check for Sales'}
             </Text>
           </TouchableOpacity>
+          {lastSynced && (
+            <Text style={styles.lastSyncedText}>Last synced: {formatLastSynced()}</Text>
+          )}
         </View>
 
         {pendingSales.length > 0 && (
@@ -238,25 +274,54 @@ export function DashboardScreen() {
           </View>
 
           {activeListings.length > 0 && (
-            <View style={styles.sortContainer}>
-              {SORT_OPTIONS.map((option) => (
-                <TouchableOpacity
-                  key={option.key}
-                  style={[styles.sortButton, sortBy === option.key && styles.sortButtonActive]}
-                  onPress={() => setSortBy(option.key)}
-                  activeOpacity={0.7}
-                >
-                  <Ionicons
-                    name={option.icon}
-                    size={12}
-                    color={sortBy === option.key ? Theme.colors.background : Theme.colors.textSecondary}
+            <>
+              <View style={styles.searchRow}>
+                <View style={styles.searchInputContainer}>
+                  <Ionicons name="search" size={16} color={Theme.colors.textDim} />
+                  <TextInput
+                    style={styles.searchInput}
+                    value={searchQuery}
+                    onChangeText={setSearchQuery}
+                    placeholder="Search items..."
+                    placeholderTextColor={Theme.colors.textDim}
+                    autoCapitalize="none"
+                    autoCorrect={false}
                   />
-                  <Text style={[styles.sortText, sortBy === option.key && styles.sortTextActive]}>
-                    {option.label}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </View>
+                  {searchQuery.length > 0 && (
+                    <TouchableOpacity onPress={() => setSearchQuery('')} activeOpacity={0.7}>
+                      <Ionicons name="close-circle" size={16} color={Theme.colors.textDim} />
+                    </TouchableOpacity>
+                  )}
+                </View>
+              </View>
+
+              <View style={styles.valueRow}>
+                <Ionicons name="wallet" size={14} color={Theme.colors.primary} />
+                <Text style={styles.valueText}>
+                  Total Value: ~{totalListingsValue.toFixed(1)} divine
+                </Text>
+              </View>
+
+              <View style={styles.sortContainer}>
+                {SORT_OPTIONS.map((option) => (
+                  <TouchableOpacity
+                    key={option.key}
+                    style={[styles.sortButton, sortBy === option.key && styles.sortButtonActive]}
+                    onPress={() => setSortBy(option.key)}
+                    activeOpacity={0.7}
+                  >
+                    <Ionicons
+                      name={option.icon}
+                      size={12}
+                      color={sortBy === option.key ? Theme.colors.background : Theme.colors.textSecondary}
+                    />
+                    <Text style={[styles.sortText, sortBy === option.key && styles.sortTextActive]}>
+                      {option.label}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            </>
           )}
 
           {activeListings.length === 0 ? (
@@ -265,8 +330,17 @@ export function DashboardScreen() {
             </View>
           ) : (
             <>
+              {searchQuery && sortedListings.length === 0 && (
+                <View style={styles.emptyBox}>
+                  <Text style={styles.emptyText}>No items match "{searchQuery}"</Text>
+                </View>
+              )}
               {displayListings.map((listing) => (
-                <ListingItem key={listing.id} listing={listing} />
+                <ListingItem
+                  key={listing.id}
+                  listing={listing}
+                  onPress={() => setSelectedListing(listing)}
+                />
               ))}
               {sortedListings.length > 10 && (
                 <TouchableOpacity
@@ -306,6 +380,12 @@ export function DashboardScreen() {
           )}
         </View>
       </Animated.View>
+
+      <ItemDetailModal
+        visible={selectedListing !== null}
+        listing={selectedListing}
+        onClose={() => setSelectedListing(null)}
+      />
     </ScrollView>
   );
 }
@@ -331,14 +411,9 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   logoIcon: {
-    width: 40,
-    height: 40,
+    width: 44,
+    height: 44,
     borderRadius: 10,
-    backgroundColor: Theme.colors.surface,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: Theme.colors.primaryDark,
   },
   title: {
     fontSize: Theme.fontSize.hero,
@@ -437,6 +512,12 @@ const styles = StyleSheet.create({
     fontWeight: Theme.fontWeight.bold as any,
     letterSpacing: 0.5,
   },
+  lastSyncedText: {
+    textAlign: 'center',
+    fontSize: Theme.fontSize.xs,
+    color: Theme.colors.textDim,
+    marginTop: Theme.spacing.sm,
+  },
   section: {
     marginBottom: Theme.spacing.xxl,
   },
@@ -473,6 +554,38 @@ const styles = StyleSheet.create({
     fontSize: Theme.fontSize.xs,
     color: Theme.colors.textSecondary,
     fontWeight: Theme.fontWeight.semibold as any,
+  },
+  searchRow: {
+    marginBottom: Theme.spacing.md,
+  },
+  searchInputContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: Theme.colors.surface,
+    borderRadius: Theme.borderRadius.sm,
+    paddingHorizontal: Theme.spacing.md,
+    paddingVertical: Theme.spacing.sm,
+    borderWidth: 1,
+    borderColor: Theme.colors.surfaceBorder,
+  },
+  searchInput: {
+    flex: 1,
+    fontSize: Theme.fontSize.sm,
+    color: Theme.colors.text,
+    padding: 0,
+  },
+  valueRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginBottom: Theme.spacing.md,
+    paddingHorizontal: 4,
+  },
+  valueText: {
+    fontSize: Theme.fontSize.sm,
+    color: Theme.colors.primaryLight,
+    fontWeight: Theme.fontWeight.medium as any,
   },
   sortContainer: {
     flexDirection: 'row',

@@ -49,40 +49,71 @@ export class ListingTracker {
       const existingIds = new Set(existingListings.map(l => l.id));
       const currentIds = new Set(searchResponse.result);
 
+      // Mark removed items
       for (const listing of existingListings) {
         if (!currentIds.has(listing.id)) {
           await this.markAsRemoved(listing, result);
-        } else {
-          await saveListing({
-            ...listing,
-            last_seen: new Date().toISOString(),
-          });
         }
       }
 
-      const newIds = searchResponse.result.filter(id => !existingIds.has(id));
+      // Fetch current data for all items to detect price changes
+      console.log('Fetching', searchResponse.result.length, 'items...');
+      const fetchedItems = await this.api.fetchListings(searchResponse.result);
+      console.log('Fetched', fetchedItems.length, 'items');
+      
+      // Log first item's full structure for debugging
+      if (fetchedItems.length > 0) {
+        console.log('=== ITEM DATA STRUCTURE ===');
+        console.log(JSON.stringify(fetchedItems[0].item, null, 2));
+        console.log('=== END STRUCTURE ===');
+      }
+      const fetchedMap = new Map(fetchedItems.map(item => [item.id, item]));
 
-      if (newIds.length > 0) {
-        const fetchedItems = await this.api.fetchListings(newIds);
-        
-        for (const item of fetchedItems) {
-          if (item.listing?.price) {
-            const itemName = item.item.name || item.item.type || 'Unknown Item';
-            const listing: Listing = {
-              id: item.id,
-              item_name: itemName,
-              item_type: item.item.type,
-              price_amount: item.listing.price.amount,
-              price_currency: item.listing.price.currency,
-              first_seen: new Date().toISOString(),
-              last_seen: new Date().toISOString(),
-              league: this.league,
-              seller_account: item.listing.account?.name,
-            };
+      // Update existing listings and detect price changes
+      for (const listing of existingListings) {
+        if (currentIds.has(listing.id)) {
+          const fetched = fetchedMap.get(listing.id);
+          if (fetched && fetched.listing?.price) {
+            const newPrice = fetched.listing.price.amount;
+            const newCurrency = fetched.listing.price.currency;
             
-            await saveListing(listing);
-            result.newListings.push(listing);
+            await saveListing({
+              ...listing,
+              price_amount: newPrice,
+              price_currency: newCurrency,
+              icon: fetched.item.icon || listing.icon,
+              stats: JSON.stringify(fetched.item),
+              last_seen: new Date().toISOString(),
+            });
+          } else {
+            await saveListing({
+              ...listing,
+              last_seen: new Date().toISOString(),
+            });
           }
+        }
+      }
+
+      // Add new listings
+      for (const item of fetchedItems) {
+        if (!existingIds.has(item.id) && item.listing?.price) {
+          const itemName = item.item.name || item.item.type || 'Unknown Item';
+          const listing: Listing = {
+            id: item.id,
+            item_name: itemName,
+            item_type: item.item.type,
+            icon: item.item.icon,
+            stats: JSON.stringify(item.item),
+            price_amount: item.listing.price.amount,
+            price_currency: item.listing.price.currency,
+            first_seen: new Date().toISOString(),
+            last_seen: new Date().toISOString(),
+            league: this.league,
+            seller_account: item.listing.account?.name,
+          };
+          
+          await saveListing(listing);
+          result.newListings.push(listing);
         }
       }
 
