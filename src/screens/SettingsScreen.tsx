@@ -217,7 +217,7 @@ export function SettingsScreen() {
         <View style={styles.settingCard}>
           <View style={styles.settingInfo}>
             <Text style={styles.settingLabel}>Background Monitoring</Text>
-            <Text style={styles.settingHint}>Check every 5 minutes</Text>
+            <Text style={styles.settingHint}>Runs about every 15 minutes (Android limit)</Text>
           </View>
           <Switch
             value={backgroundEnabled}

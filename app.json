@@ -12,7 +12,7 @@
     },
     "android": {
       "package": "com.poe2.trademonitor",
-      "versionCode": 2,
+      "versionCode": 3,
       "adaptiveIcon": {
         "foregroundImage": "./assets/icon.png",
         "backgroundColor": "#1a1a2e"

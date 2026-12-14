@@ -114,24 +114,6 @@ export const getCurrencyColor = (currency: string): string => {
   }
 };
 
-export const getCurrencyIcon = (currency: string): string => {
-  switch (currency.toLowerCase()) {
-    case 'divine': return 'diamond';
-    case 'chaos': return 'flash';
-    case 'exalted': return 'star';
-    case 'mirror': return 'copy';
-    case 'regal': return 'ribbon';
-    case 'alchemy':
-    case 'alch': return 'color-filter';
-    case 'augmentation':
-    case 'aug': return 'add-circle';
-    case 'transmutation':
-    case 'transmute': return 'add';
-    case 'vaal': return 'skull';
-    default: return 'cash';
-  }
-};
-
 export const formatRelativeTime = (dateString: string): string => {
   const date = new Date(dateString);
   const now = new Date();

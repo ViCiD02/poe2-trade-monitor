@@ -64,13 +64,6 @@ export class ListingTracker {
       for (const apiError of this.api.lastErrors) {
         if (!result.errors.includes(apiError)) result.errors.push(apiError);
       }
-      
-      // Log first item's full structure for debugging
-      if (fetchedItems.length > 0) {
-        console.log('=== ITEM DATA STRUCTURE ===');
-        console.log(JSON.stringify(fetchedItems[0].item, null, 2));
-        console.log('=== END STRUCTURE ===');
-      }
       const fetchedMap = new Map(fetchedItems.map(item => [item.id, item]));
 
       // Update existing listings and detect price changes
