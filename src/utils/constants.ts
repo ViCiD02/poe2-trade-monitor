@@ -1,12 +1,9 @@
 export const POE2_API_BASE = 'https://www.pathofexile.com/api';
 export const POE2_TRADE_BASE = 'https://www.pathofexile.com/trade2';
 
-export const LEAGUES = [
-  'Forbidden Rites',
-  'Runes of Aldur',
-  'Standard',
-  'Hardcore',
-];
+// The trade league list is read from the API (see fetchTradeLeagues), because the
+// challenge league changes with each game patch.
+export const LEAGUE_API_URL = 'https://www.pathofexile.com/api/trade2/data/leagues';
 
 export const CURRENCY_TYPES = [
   'chaos',
@@ -35,4 +32,4 @@ export const STORAGE_KEYS = {
   FCM_TOKEN: 'poe2_fcm_token',
 };
 
-export const DEFAULT_LEAGUE = 'Forbidden Rites';
+export const DEFAULT_LEAGUE = 'Conquerors of Wraeclast';

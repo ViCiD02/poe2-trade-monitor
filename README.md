@@ -48,7 +48,7 @@ Scan the QR code with Expo Go on your device.
 ### Step 1: Get Your Trade Search URL
 
 1. Open your browser and go to [pathofexile.com/trade2](https://www.pathofexile.com/trade2)
-2. Select the correct league from the dropdown at the top (e.g. "Forbidden Rites")
+2. Select the current league from the dropdown at the top (e.g. "Conquerors of Wraeclast")
 3. Click on **Trade Filters** to expand the filters section
 4. Find the **Seller Account** field and type your PoE2 account name (e.g. `MyAccount#1234`)
    - Your account name includes the `#` and numbers (e.g. `Steve#4567`)
@@ -100,11 +100,11 @@ Scan the QR code with Expo Go on your device.
 - **POESESSID expires** — you'll need to refresh it periodically by logging in to pathofexile.com
 - **No background monitoring** — tap "Check for Sales" manually to sync (background polling is not reliable on Android)
 - **Rate limits** — the app waits between API calls to avoid hitting rate limits
-- **League specific** — make sure your trade URL matches the correct league
+- **League specific** — the app reads the league from your trade URL. When a new league starts, paste a new trade URL in Settings. The league list is read from the PoE2 trade API.
 
 ## Tech Stack
 
-- React Native (Expo SDK 57)
+- React Native (Expo SDK 58)
 - TypeScript
 - SQLite (local database)
 - Zustand (state management)

@@ -1,7 +1,8 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { View, Text, StyleSheet, Image, ViewStyle } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Theme } from '../theme';
+import { loadCurrencyIcons, getCachedCurrencyIcon, normalizeCurrency } from '../services/currencyIcons';
 
 const CURRENCY_IMAGES: Record<string, any> = {
   divine: require('../../assets/currencies/divine.png'),
@@ -30,8 +31,37 @@ const CURRENCY_COLORS: Record<string, string> = {
   aug: '#87CEEB',
   transmutation: '#90EE90',
   transmute: '#90EE90',
-  vaal: '#8B0000',
+      vaal: '#8B0000',
 };
+
+/** Returns the first image source that is available for a currency. */
+function useCurrencyImage(currency: string) {
+  const key = normalizeCurrency(String(currency ?? ''));
+  const localImage = CURRENCY_IMAGES[key];
+  const [remoteUrl, setRemoteUrl] = useState<string | undefined>(() => getCachedCurrencyIcon(key));
+  const [localFailed, setLocalFailed] = useState(false);
+
+  useEffect(() => {
+    setRemoteUrl(getCachedCurrencyIcon(key));
+    setLocalFailed(false);
+  }, [key]);
+
+  useEffect(() => {
+    if (remoteUrl) return;
+    let active = true;
+    loadCurrencyIcons().then((map) => {
+      if (active) setRemoteUrl(map[key]);
+    });
+    return () => {
+      active = false;
+    };
+  }, [key, remoteUrl]);
+
+  const useLocal = localImage && !localFailed;
+  const source = useLocal ? localImage : remoteUrl ? { uri: remoteUrl } : null;
+
+  return { source, onError: () => setLocalFailed(true), hasImage: !!source };
+}
 
 interface CurrencyIconProps {
   currency: string;
@@ -41,20 +71,21 @@ interface CurrencyIconProps {
 }
 
 export function CurrencyIcon({ currency, size = 28, showLabel = false, style }: CurrencyIconProps) {
-  const color = CURRENCY_COLORS[currency.toLowerCase()] || '#87CEEB';
-  const imageSource = CURRENCY_IMAGES[currency.toLowerCase()];
+  const color = CURRENCY_COLORS[String(currency).toLowerCase()] || '#87CEEB';
+  const image = useCurrencyImage(currency);
 
   return (
     <View style={[styles.container, style]}>
-      {imageSource ? (
+      {image.hasImage ? (
         <Image
-          source={imageSource}
+          source={image.source as any}
           style={{
             width: size,
             height: size,
             borderRadius: size / 2,
           }}
           resizeMode="cover"
+          onError={image.onError}
         />
       ) : (
         <View
@@ -86,16 +117,17 @@ interface CurrencyBadgeProps {
 }
 
 export function CurrencyBadge({ currency, amount, style }: CurrencyBadgeProps) {
-  const color = CURRENCY_COLORS[currency.toLowerCase()] || '#87CEEB';
-  const imageSource = CURRENCY_IMAGES[currency.toLowerCase()];
+  const color = CURRENCY_COLORS[String(currency).toLowerCase()] || '#87CEEB';
+  const image = useCurrencyImage(currency);
 
   return (
     <View style={[styles.badge, { borderColor: `${color}40` }, style]}>
-      {imageSource ? (
+      {image.hasImage ? (
         <Image
-          source={imageSource}
+          source={image.source as any}
           style={styles.badgeImage}
           resizeMode="cover"
+          onError={image.onError}
         />
       ) : (
         <View style={[styles.badgeFallback, { backgroundColor: `${color}20` }]}>

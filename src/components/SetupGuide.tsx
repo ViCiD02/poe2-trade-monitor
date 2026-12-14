@@ -28,7 +28,7 @@ const TRADE_URL_STEPS: Step[] = [
   },
   {
     title: '2. Select Your League',
-    content: 'Make sure you select the correct league (e.g. "Forbidden Rites") from the league dropdown at the top.',
+    content: 'Make sure you select the current league (e.g. "Conquerors of Wraeclast") from the league dropdown at the top.',
   },
   {
     title: '3. Filter by Your Seller Account',
@@ -41,7 +41,7 @@ const TRADE_URL_STEPS: Step[] = [
   },
   {
     title: '5. Copy the URL',
-    content: 'Once the search results load with your items, copy the FULL URL from your browser\'s address bar.\n\nIt will look something like:\nhttps://www.pathofexile.com/trade2/search/poe2/Forbidden%20Rites/H4sIAAAAAAA...',
+    content: 'Once the search results load with your items, copy the FULL URL from your browser\'s address bar.\n\nIt will look something like:\nhttps://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast/H4sIAAAAAAA...',
     tip: 'The URL will be long and contain encoded data. That\'s normal — copy the whole thing.',
   },
   {

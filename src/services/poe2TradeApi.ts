@@ -1,4 +1,4 @@
-import { DEFAULT_LEAGUE } from '../utils/constants';
+import { DEFAULT_LEAGUE, LEAGUE_API_URL } from '../utils/constants';
 import * as pako from 'pako';
 
 export interface TradeSearchResult {
@@ -81,6 +81,43 @@ function decodeTradeQuery(encodedQuery: string): any {
     console.error('Failed to decode trade query:', error);
     return null;
   }
+}
+
+export interface TradeLeague {
+  id: string;
+  realm: string;
+  text: string;
+}
+
+let leagueCache: { ids: string[]; at: number } | null = null;
+
+/**
+ * Reads the current trade2 leagues. Cached for one hour.
+ */
+export async function fetchTradeLeagues(force: boolean = false): Promise<string[]> {
+  const now = Date.now();
+  if (!force && leagueCache && now - leagueCache.at < 60 * 60 * 1000) {
+    return leagueCache.ids;
+  }
+
+  const response = await fetch(LEAGUE_API_URL, {
+    method: 'GET',
+    headers: {
+      'Accept': 'application/json',
+      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+    },
+  });
+
+  if (!response.ok) {
+    throw new Error(`League list failed: ${response.status}`);
+  }
+
+  const data = await response.json();
+  const leagues: TradeLeague[] = data.result || [];
+  const ids = leagues.filter((l) => l.realm === 'poe2').map((l) => l.id);
+
+  leagueCache = { ids, at: now };
+  return ids;
 }
 
 export function parseTradeUrl(url: string): { league: string; query: any } | null {

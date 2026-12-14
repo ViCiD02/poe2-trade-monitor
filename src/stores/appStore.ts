@@ -2,7 +2,8 @@ import { create } from 'zustand';
 import * as SecureStore from 'expo-secure-store';
 import { getSetting, setSetting, getPendingSales, getConfirmedSales, getTotalEarnings, getRecentSalesCount, getListings, Sale, Listing } from '../database/salesDb';
 import { STORAGE_KEYS, DEFAULT_LEAGUE } from '../utils/constants';
-import { parseTradeUrl } from '../services/poe2TradeApi';
+import { parseTradeUrl, fetchTradeLeagues } from '../services/poe2TradeApi';
+import { loadCurrencyIcons } from '../services/currencyIcons';
 
 interface AppState {
   poesessid: string;
@@ -10,6 +11,7 @@ interface AppState {
   league: string;
   tradeUrl: string;
   searchQuery: any;
+  availableLeagues: string[];
   isPolling: boolean;
   lastPollTime: string | null;
   pendingSales: Sale[];
@@ -36,6 +38,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   league: DEFAULT_LEAGUE,
   tradeUrl: '',
   searchQuery: null,
+  availableLeagues: [],
   isPolling: false,
   lastPollTime: null,
   pendingSales: [],
@@ -74,6 +77,16 @@ export const useAppStore = create<AppState>((set, get) => ({
       });
 
       await get().refreshData();
+
+      // Best effort: the app still works offline with the saved league.
+      try {
+        set({ availableLeagues: await fetchTradeLeagues() });
+      } catch (error) {
+        console.log('Could not load the league list:', error);
+      }
+
+      // Load the currency pictures once, so they show beside the prices.
+      loadCurrencyIcons();
     } catch (error) {
       set({ error: `Initialization failed: ${error}` });
     } finally {
@@ -106,6 +119,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     }
 
     await setSetting('trade_url', url);
+    await setSetting(STORAGE_KEYS.LEAGUE, parsed.league);
     set({
       tradeUrl: url,
       searchQuery: parsed.query,

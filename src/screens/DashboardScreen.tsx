@@ -40,6 +40,7 @@ export function DashboardScreen() {
     pendingSales,
     recentSales,
     activeListings,
+    availableLeagues,
     totalEarnings,
     salesCount24h,
     isPolling,
@@ -217,6 +218,17 @@ export function DashboardScreen() {
             </View>
             <Text style={styles.warningText}>
               Configure your POESESSID in Settings to start monitoring
+            </Text>
+          </View>
+        )}
+
+        {poesessid && availableLeagues.length > 0 && !availableLeagues.includes(league) && (
+          <View style={styles.warningCard}>
+            <View style={styles.warningIcon}>
+              <Ionicons name="alert-circle" size={20} color={Theme.colors.warningLight} />
+            </View>
+            <Text style={styles.warningText}>
+              The league "{league}" is not in the current league list. Paste a new trade URL in Settings.
             </Text>
           </View>
         )}

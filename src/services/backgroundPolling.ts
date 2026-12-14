@@ -1,6 +1,6 @@
 import * as BackgroundFetch from 'expo-background-fetch';
 import * as TaskManager from 'expo-task-manager';
-import { BACKGROUND_TASK_NAME, STORAGE_KEYS } from '../utils/constants';
+import { BACKGROUND_TASK_NAME, STORAGE_KEYS, DEFAULT_LEAGUE } from '../utils/constants';
 import { getSetting } from '../database/salesDb';
 import { ListingTracker } from './listingTracker';
 import { sendSaleNotification, sendBulkSaleNotification, sendErrorNotification } from './notifications';
@@ -16,6 +16,18 @@ async function getSearchQuery(): Promise<any> {
   return parsed?.query || null;
 }
 
+/**
+ * The league in the trade URL is the source of truth. The stored setting is only a fallback.
+ */
+async function getLeague(): Promise<string> {
+  const savedLeague = await getSetting(STORAGE_KEYS.LEAGUE);
+  if (savedLeague) return savedLeague;
+
+  const tradeUrl = await getSetting('trade_url');
+  const parsed = tradeUrl ? parseTradeUrl(tradeUrl) : null;
+  return parsed?.league || DEFAULT_LEAGUE;
+}
+
 TaskManager.defineTask(BACKGROUND_TASK_NAME, async () => {
   if (isTaskRunning) {
     return BackgroundFetch.BackgroundFetchResult.NoData;
@@ -25,7 +37,7 @@ TaskManager.defineTask(BACKGROUND_TASK_NAME, async () => {
 
   try {
     const poesessid = await SecureStore.getItemAsync(STORAGE_KEYS.POESESSID);
-    const league = await getSetting(STORAGE_KEYS.LEAGUE) || 'Forbidden Rites';
+    const league = await getLeague();
     const searchQuery = await getSearchQuery();
 
     if (!poesessid || !searchQuery) {
@@ -95,7 +107,7 @@ export async function runManualPoll(): Promise<{ pending: number; errors: string
 
   try {
     const poesessid = await SecureStore.getItemAsync(STORAGE_KEYS.POESESSID);
-    const league = await getSetting(STORAGE_KEYS.LEAGUE) || 'Forbidden Rites';
+    const league = await getLeague();
     const searchQuery = await getSearchQuery();
 
     if (!poesessid) {
