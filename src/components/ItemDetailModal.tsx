@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -11,7 +11,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { Theme, getCurrencyColor } from '../theme';
 import { CurrencyIcon } from './CurrencyIcon';
-import { Listing } from '../database/salesDb';
+import { Listing, getPriceHistory, PricePoint } from '../database/salesDb';
 
 interface Props {
   visible: boolean;
@@ -74,6 +74,28 @@ function getModTier(mod: any): string | null {
 }
 
 export function ItemDetailModal({ visible, listing, onClose }: Props) {
+  const [history, setHistory] = useState<PricePoint[]>([]);
+  const listingId = listing?.id;
+  const listingPrice = listing?.price_amount;
+
+  useEffect(() => {
+    if (!visible || !listingId) {
+      setHistory([]);
+      return;
+    }
+    let active = true;
+    getPriceHistory(listingId, 20)
+      .then((points) => {
+        if (active) setHistory(points);
+      })
+      .catch(() => {
+        if (active) setHistory([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [visible, listingId, listingPrice]);
+
   if (!listing) return null;
 
   let stats: ItemStats | null = null;
@@ -142,6 +164,58 @@ export function ItemDetailModal({ visible, listing, onClose }: Props) {
               <Text style={styles.currency}>{listing.price_currency}</Text>
             </View>
           </View>
+
+          {history.length >= 2 && (() => {
+            const first = history[0];
+            const last = history[history.length - 1];
+            const sameCurrency = history.every((p) => p.price_currency === last.price_currency);
+            const amounts = history.map((p) => p.price_amount);
+            const min = Math.min(...amounts);
+            const max = Math.max(...amounts);
+            const change = last.price_amount - first.price_amount;
+            const barColor = getCurrencyColor(last.price_currency);
+
+            return (
+              <View style={styles.section}>
+                <Text style={styles.sectionTitle}>Price History</Text>
+                <View style={styles.modDivider} />
+
+                {sameCurrency && (
+                  <View style={styles.historyChart}>
+                    {history.map((point, index) => {
+                      const ratio = max === min ? 0.5 : (point.price_amount - min) / (max - min);
+                      return (
+                        <View key={index} style={styles.historyBarWrap}>
+                          <View
+                            style={[
+                              styles.historyBar,
+                              { height: 8 + ratio * 52, backgroundColor: barColor },
+                            ]}
+                          />
+                        </View>
+                      );
+                    })}
+                  </View>
+                )}
+
+                <View style={styles.historyLegend}>
+                  <Text style={styles.historyText}>
+                    First: {first.price_amount} {first.price_currency}
+                  </Text>
+                  <Text style={styles.historyText}>
+                    Now: {last.price_amount} {last.price_currency}
+                  </Text>
+                </View>
+
+                <Text style={[styles.historyChange, { color: change < 0 ? Theme.colors.successLight : change > 0 ? Theme.colors.errorLight : Theme.colors.textSecondary }]}>
+                  {change === 0
+                    ? 'The price did not change.'
+                    : `${change > 0 ? 'Up' : 'Down'} by ${Math.abs(change).toFixed(1)} ${last.price_currency}`}
+                  {sameCurrency ? ` (${history.length} records)` : ' (currency changed)'}
+                </Text>
+              </View>
+            );
+          })()}
 
           {stats && stats.properties && stats.properties.length > 0 && (
             <View style={styles.section}>
@@ -381,6 +455,38 @@ const styles = StyleSheet.create({
     fontStyle: 'italic',
     lineHeight: 20,
     marginBottom: 4,
+  },
+  historyChart: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'space-between',
+    height: 70,
+    gap: 4,
+    marginBottom: Theme.spacing.sm,
+  },
+  historyBarWrap: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+  },
+  historyBar: {
+    width: '100%',
+    maxWidth: 18,
+    borderRadius: 3,
+    opacity: 0.9,
+  },
+  historyLegend: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginBottom: 4,
+  },
+  historyText: {
+    fontSize: Theme.fontSize.xs,
+    color: Theme.colors.textSecondary,
+  },
+  historyChange: {
+    fontSize: Theme.fontSize.xs,
+    fontWeight: Theme.fontWeight.semibold as any,
   },
   metaSection: {
     padding: Theme.spacing.lg,

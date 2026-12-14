@@ -4,6 +4,7 @@ import {
   getListings,
   removeListing,
   addSale,
+  recordPricePoint,
   Listing,
   Sale,
 } from '../database/salesDb';
@@ -58,8 +59,11 @@ export class ListingTracker {
 
       // Fetch current data for all items to detect price changes
       console.log('Fetching', searchResponse.result.length, 'items...');
-      const fetchedItems = await this.api.fetchListings(searchResponse.result);
+      const fetchedItems = await this.api.fetchListings(searchResponse.result, searchResponse.id);
       console.log('Fetched', fetchedItems.length, 'items');
+      for (const apiError of this.api.lastErrors) {
+        if (!result.errors.includes(apiError)) result.errors.push(apiError);
+      }
       
       // Log first item's full structure for debugging
       if (fetchedItems.length > 0) {
@@ -76,6 +80,10 @@ export class ListingTracker {
           if (fetched && fetched.listing?.price) {
             const newPrice = fetched.listing.price.amount;
             const newCurrency = fetched.listing.price.currency;
+
+            if (newPrice !== listing.price_amount || newCurrency !== listing.price_currency) {
+              await recordPricePoint(listing.id, newPrice, newCurrency);
+            }
             
             await saveListing({
               ...listing,
@@ -113,6 +121,7 @@ export class ListingTracker {
           };
           
           await saveListing(listing);
+          await recordPricePoint(listing.id, listing.price_amount, listing.price_currency, listing.first_seen);
           result.newListings.push(listing);
         }
       }

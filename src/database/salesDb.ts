@@ -31,6 +31,12 @@ export interface Settings {
   value: string;
 }
 
+export interface PricePoint {
+  price_amount: number;
+  price_currency: string;
+  recorded_at: string;
+}
+
 let db: SQLite.SQLiteDatabase | null = null;
 
 export async function getDatabase(): Promise<SQLite.SQLiteDatabase> {
@@ -71,6 +77,17 @@ export async function getDatabase(): Promise<SQLite.SQLiteDatabase> {
       key TEXT PRIMARY KEY,
       value TEXT NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS price_history (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      listing_id TEXT NOT NULL,
+      price_amount REAL NOT NULL,
+      price_currency TEXT NOT NULL,
+      recorded_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_price_history_listing
+      ON price_history (listing_id, recorded_at);
   `);
 
   // Migrate: add status column to existing sales table if missing
@@ -181,10 +198,11 @@ export async function getTotalEarnings(): Promise<{ currency: string; total: num
 
 export async function getRecentSalesCount(hours: number = 24): Promise<number> {
   const database = await getDatabase();
+  // datetime() parses the ISO strings, so the cut-off works inside the same day too.
   const result = await database.getFirstAsync<{ count: number }>(
     `SELECT COUNT(*) as count FROM sales 
-     WHERE status = 'confirmed' AND sold_at > datetime('now', '-' || ? || ' hours')`,
-    hours
+     WHERE status = 'confirmed' AND datetime(sold_at) > datetime('now', ?)`,
+    `-${hours} hours`
   );
   return result?.count || 0;
 }
@@ -230,9 +248,55 @@ export async function getStaleListings(staleMinutes: number = 30): Promise<Listi
   const database = await getDatabase();
   return database.getAllAsync<Listing>(
     `SELECT * FROM listings 
-     WHERE last_seen < datetime('now', '-' || ? || ' minutes')`,
-    staleMinutes
+     WHERE datetime(last_seen) < datetime('now', ?)`,
+    `-${staleMinutes} minutes`
   );
+}
+
+// Price history operations
+export async function recordPricePoint(
+  listingId: string,
+  priceAmount: number,
+  priceCurrency: string,
+  recordedAt?: string
+): Promise<void> {
+  const database = await getDatabase();
+
+  // Skip the write when the price did not change.
+  const last = await database.getFirstAsync<PricePoint>(
+    `SELECT price_amount, price_currency FROM price_history 
+     WHERE listing_id = ? ORDER BY datetime(recorded_at) DESC, id DESC LIMIT 1`,
+    listingId
+  );
+  if (last && last.price_amount === priceAmount && last.price_currency === priceCurrency) {
+    return;
+  }
+
+  await database.runAsync(
+    `INSERT INTO price_history (listing_id, price_amount, price_currency, recorded_at)
+     VALUES (?, ?, ?, ?)`,
+    listingId,
+    priceAmount,
+    priceCurrency,
+    recordedAt || new Date().toISOString()
+  );
+}
+
+/** Oldest price first, so it can be drawn from left to right. */
+export async function getPriceHistory(listingId: string, limit: number = 30): Promise<PricePoint[]> {
+  const database = await getDatabase();
+  const rows = await database.getAllAsync<PricePoint>(
+    `SELECT price_amount, price_currency, recorded_at FROM price_history
+     WHERE listing_id = ? ORDER BY datetime(recorded_at) DESC, id DESC LIMIT ?`,
+    listingId,
+    limit
+  );
+  return rows.reverse();
+}
+
+export async function deletePriceHistory(listingId: string): Promise<void> {
+  const database = await getDatabase();
+  await database.runAsync(`DELETE FROM price_history WHERE listing_id = ?`, listingId);
 }
 
 // Settings operations

@@ -153,6 +153,8 @@ export class POE2TradeApi {
   private poesessid: string;
   private league: string;
   private searchQuery: any;
+  /** Problems from the last fetchListings call, so the screen can show them. */
+  public lastErrors: string[] = [];
 
   constructor(poesessid: string, league: string = DEFAULT_LEAGUE, searchQuery?: any) {
     this.poesessid = poesessid;
@@ -201,38 +203,56 @@ export class POE2TradeApi {
     return JSON.parse(responseText);
   }
 
-  async fetchListings(ids: string[]): Promise<TradeSearchResult[]> {
+  async fetchListings(ids: string[], searchId?: string): Promise<TradeSearchResult[]> {
     if (ids.length === 0) return [];
     
     const batchedResults: TradeSearchResult[] = [];
     const batchSize = 5;
+    // The trade site allows a limited number of calls. Never retry without end.
+    const maxTries = 3;
+
+    this.lastErrors = [];
 
     for (let i = 0; i < ids.length; i += batchSize) {
       const batch = ids.slice(i, i + batchSize);
-      const url = `https://www.pathofexile.com/api/trade2/fetch/${batch.join(',')}`;
-      
-      await this.delay(1500);
+      const queryParam = searchId ? `?query=${searchId}` : '';
+      const url = `https://www.pathofexile.com/api/trade2/fetch/${batch.join(',')}${queryParam}`;
 
-      const response = await fetch(url, {
-        method: 'GET',
-        headers: this.getHeaders(),
-      });
+      for (let attempt = 1; attempt <= maxTries; attempt++) {
+        await this.delay(1500);
 
-      if (response.status === 429) {
-        console.log('Rate limited, waiting 10 seconds...');
-        await this.delay(10000);
-        i -= batchSize;
-        continue;
-      }
+        const response = await fetch(url, {
+          method: 'GET',
+          headers: this.getHeaders(),
+        });
 
-      if (!response.ok) {
-        console.error(`Fetch batch failed: ${response.status}`);
-        continue;
-      }
+        if (response.status === 429) {
+          const retryAfter = Number(response.headers.get('Retry-After'));
+          const waitMs = retryAfter > 0 ? retryAfter * 1000 : 5000 * attempt;
 
-      const data = await response.json();
-      if (data.result) {
-        batchedResults.push(...data.result);
+          if (attempt === maxTries) {
+            const message = 'The trade site is rate limiting. Wait a minute, then tap Check for Sales again.';
+            if (!this.lastErrors.includes(message)) this.lastErrors.push(message);
+            break;
+          }
+
+          console.log(`Rate limited. Waiting ${Math.round(waitMs / 1000)}s (try ${attempt} of ${maxTries})...`);
+          await this.delay(waitMs);
+          continue;
+        }
+
+        if (!response.ok) {
+          const message = `Item fetch failed: ${response.status}`;
+          if (!this.lastErrors.includes(message)) this.lastErrors.push(message);
+          console.error(message);
+          break;
+        }
+
+        const data = await response.json();
+        if (data.result) {
+          batchedResults.push(...data.result);
+        }
+        break;
       }
     }
 
